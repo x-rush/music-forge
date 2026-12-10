@@ -59,6 +59,10 @@ music-forge/
     └── verify.mjs               # 离线校验矩阵
 ```
 
+## 示例
+
+`examples/README.md` 收录四类配方（BGM / 人声歌 / Mureka / 后期动作）与估价口径；注意它是配方而非运行记录（本环境无 acedata/useapi key）。
+
 ## 校验
 
 ```bash
