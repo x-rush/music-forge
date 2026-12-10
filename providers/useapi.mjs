@@ -68,3 +68,5 @@ export async function generate({ model, endpoint, params, apiKey, onLog = () => 
   if (!tracks.length) throw new Error(`useapi 任务完成但无 mp3_url: ${JSON.stringify(last.response).slice(0, 400)}`);
   return { task_id: jobid, tracks };
 }
+
+export function authHint() { return '设置环境变量 USEAPI_TOKEN，或写入 providers token 文件（已 gitignore）'; }

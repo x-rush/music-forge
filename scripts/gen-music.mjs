@@ -51,17 +51,30 @@ if (process.argv.includes("--help") || !process.argv[2]) {
   --max-mode          增强档：更长更完整，1.12 credits（普通 0.56）
   --advanced-json <p> 合并进请求体的 JSON 文件（键名逐个对照 reference/endpoint-schemas.json 校验，未知键硬报错）
   --out <dir>         输出目录（默认 ./music-output/<时间戳>-<别名>/）
+  --list              机器可读目录（模型×通道×操作×参数×价格）
+  --dry-run           只组装+校验+估价，不提交、不需要 key
   --report            查看账本报表`);
+  process.exit(0);
+}
+
+if (hasFlag("list")) {
+  const cat = Object.fromEntries(Object.entries(REGISTRY.models).map(([a, m]) => [a, {
+    vendor: m.vendor, model: m.model, best_for: m.best_for, pick: m.pick,
+    channels: Object.fromEntries(Object.entries(m.channels).map(([ch, c]) => [ch, { priority: c.priority, model_id: c.model_id ?? c.model, price: c.price, limits: c.limits, ops: Object.fromEntries(Object.entries(c.ops ?? {}).map(([op, oc]) => [op, { endpoint: oc.endpoint, action: oc.action, inputs: oc.inputs, params: oc.params }])) }])),
+  }]));
+  console.log(JSON.stringify({ generated_from: 'models.json', schema_version: REGISTRY.schema_version, howto: 'params 的键就是通道字段名；CLI 有专用旗标，其余走 --advanced-json（逐键 schema 守门）。', models: cat }, null, 1));
   process.exit(0);
 }
 
 const alias = arg("model");
 const modelDef = REGISTRY.models[alias];
 if (!modelDef) die(`未知模型别名 "${alias}"，可选：${Object.keys(REGISTRY.models).join(", ")}`);
-const providerName = arg("provider") || Object.keys(modelDef.availability)[0];
-const channel = modelDef.availability[providerName];
+const providerName = arg("provider") || modelDef.pick?.default || Object.keys(modelDef.channels)[0];
+const channel = modelDef.channels[providerName];
 const providerDef = REGISTRY.providers[providerName];
 if (!channel || !providerDef) die(`模型 ${alias} 未在渠道 ${providerName} 上架`);
+const opCfg = channel.ops?.generate;
+if (!opCfg) die(`渠道 ${providerName} 未声明 generate 操作（见 models.json channels.ops）`);
 
 const prompt = arg("prompt");
 const lyrics = arg("lyrics") ?? (arg("lyrics-file") ? readFileSync(resolve(arg("lyrics-file")), "utf8") : undefined);
@@ -88,6 +101,7 @@ const negativeTags = arg("negative-tags");
     }
   }
 const resumeJob = arg("resume");
+const dryRun = hasFlag("dry-run");
 if (!resumeJob && !prompt && !lyrics) die("缺 --prompt 或 --lyrics / --lyrics-file（总得告诉它写什么歌）");
 
 // ---------- 鉴权（env 优先，退 gitignored token 文件；绝不写入任何文件/日志） ----------
@@ -97,7 +111,10 @@ if (!apiKey && providerDef.auth_file) {
   const p = join(SKILL, providerDef.auth_file);
   if (existsSync(p)) apiKey = readFileSync(p, "utf8").trim();
 }
-if (!apiKey) die(`缺少鉴权：设环境变量 ${authEnvNames.join(" 或 ")}，或写入 ${providerDef.auth_file}（已 gitignore）`);
+if (!apiKey && !dryRun) {
+  const hint = `设环境变量 ${authEnvNames.join(" 或 ")}` + (providerDef.auth_file ? `，或写入 ${providerDef.auth_file}（已 gitignore）` : "");
+  die(`缺少鉴权：${hint}`);
+}
 
 // ---------- 预算门（超支 exit 2，与 image-forge 同语义） ----------
 function budgetCheck() {
@@ -115,7 +132,7 @@ function budgetCheck() {
     console.error("⛔ acedata 通道本月积分消耗已达上限——继续生成须用户明示同意"); process.exit(2);
   }
 }
-budgetCheck();
+if (!dryRun) budgetCheck();
 
 // ---------- 组装渠道参数 ----------
 function buildParams() {
@@ -194,8 +211,16 @@ if (resumeJob) {
   }
 } else {
   const params = buildParams(); // 含 advanced-json 键名守门
-  console.log(`📤 ${channel.endpoint} ← [${Object.keys(params).join(", ")}]`);
-  result = await provider.generate({ model: channel, endpoint: channel.endpoint, params, apiKey, onLog });
+  const endpoint = opCfg.endpoint ?? channel.endpoint;
+  if (dryRun) {
+    const credits = channel.price?.tiers?.find((t) => t.criteria?.max_mode !== undefined && String(t.criteria.max_mode) === String(String(!!hasFlag('max-mode'))))?.credits ?? null;
+    console.log(`📤 ${providerName}:generate → ${endpoint}（dry-run，不提交）`);
+    console.log('🧪 DRY RUN 请求体:\n' + JSON.stringify({ model: channel.model_id ?? channel.model, ...params }, (k, v) => (typeof v === 'string' && v.length > 200 ? v.slice(0, 200) + '…' : v), 1));
+    if (credits != null) console.log(`💳 估算 ${credits} credits（账面口径；实扣以平台为准）`);
+    process.exit(0);
+  }
+  console.log(`📤 ${endpoint} ← [${Object.keys(params).join(", ")}]`);
+  result = await provider.generate({ model: channel, endpoint: opCfg.endpoint ?? channel.endpoint, params, apiKey, onLog });
 }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -204,17 +229,17 @@ if (resumeJob) {
   if (!files.length) die("没有成功下载的曲目");
 
   writeFileSync(join(outDir, "meta.json"), JSON.stringify({
-    skill: "music-forge", provider: providerName, model_alias: alias, model_id: channel.model_id,
+    skill: "music-forge", provider: providerName, model_alias: alias, model_id: channel.model_id ?? channel.model,
     task_id: result.task_id, requested: buildParams(), tracks: result.tracks, files, finished_at: new Date().toISOString(),
   }, null, 2));
 
   // ---------- 记账（ledger 一行一任务；计费口径见 models.json 各渠道 billing） ----------
   const entry = {
     ts: new Date().toISOString(), skill: "music-forge", provider: providerName,
-    model: alias, model_id: channel.model_id, task_id: result.task_id ?? null,
+    model: alias, model_id: channel.model_id ?? channel.model, task_id: result.task_id ?? null,
     tracks: files.length, cost_credits: result.cost_credits ?? null,
     param_keys: resumeJob ? undefined : Object.keys(buildParams()),
-    est_credits: !resumeJob && result.cost_credits == null ? (channel.price_credits?.generate ?? null) : null,
+    est_credits: !resumeJob && result.cost_credits == null ? (channel.price?.tiers?.find((t) => String(t.criteria?.max_mode) === String(String(!!hasFlag('max-mode'))) )?.credits ?? null) : null,
     est_usd: providerName === "useapi" ? (channel.price?.per_song_usd_est ?? 0) * files.length : null,
     seconds: Math.round((Date.now() - started) / 1000),
     prompt: (prompt || lyrics || "").slice(0, 80), out_dir: outDir,

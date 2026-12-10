@@ -1,70 +1,73 @@
 # music-forge
 
-Multi-channel AI music generation engine for AI coding agents — full songs with
-vocals, instrumental BGM, custom lyrics (zh/en). Same family as
-[image-forge](https://github.com/x-rush/image-forge): model routing, endpoints,
-parameter enums and pricing live in one JSON registry — **adding a model is
-configuration, not code**. Zero dependencies beyond Node >= 18.
+多通道 AI 音乐生成引擎（AI coding agent 用）：完整人声歌曲、纯音乐 BGM、自定义歌词（中英文）。
+与 [image-forge](https://github.com/x-rush/image-forge) / [video-forge](https://github.com/x-rush/video-forge) 同族，共享 [forge-core](https://github.com/x-rush/forge-core)；模型/操作/参数/价格在 `models.json`（registry v2）——**加模型或参数是改 JSON，不改代码**。
 
-| Channel | Models | Auth | Billing | Status |
+## 通道与模型
+
+| 通道 | 模型 | 鉴权 | 计费 | 状态 |
 |---|---|---|---|---|
-| AceDataCloud (Suno relay) | `suno-v6`, `suno-v6-mini` | `ACEDATA_SUNO_API_KEY` | platform credits (~0.56/generate) | docs-verified, smoke pending |
-| useapi.net (own Mureka plan) | `mureka-v95`, `mureka-o2` | `USEAPI_TOKEN` | your Mureka plan quota (Pro $9/mo ≈ 500 songs) | docs-verified, smoke pending |
+| AceDataCloud（Suno 中转） | `suno-v6`、`suno-v6-mini` | `ACEDATA_SUNO_API_KEY` | 积分（generate 0.56 / max_mode 1.12） | 已实测 |
+| useapi.net（自有 Mureka 订阅） | `mureka-v95`、`mureka-o2` | `USEAPI_TOKEN` | 自有套餐额度（估 ≈$0.018/首） | 已实测 |
 
-> Both channels are **third-party relays**, not official vendor APIs: AceDataCloud
-> resells Suno-compatible access; useapi.net drives **your own** Mureka
-> subscription ($15/mo useapi fee separate). Pricing or availability may change —
-> bring your own keys, at your own risk.
+> 两条通道均为第三方中转（非官方直连）：AceDataCloud 转售 Suno 兼容能力；useapi.net 驱动**你自己的** Mureka 订阅（另有 useapi 订阅费）。价格/可用性可能变化，key 自备、风险自担。
 
-## Install
-
-Clone into your agent skills directory (or install via your tool's skill mechanism):
+## 安装
 
 ```bash
 git clone https://github.com/x-rush/music-forge.git ~/.agents/skills/music-forge
+export ACEDATA_SUNO_API_KEY=...   # platform.acedata.cloud（也接受旧名 ACEDATA_API_KEY）
+export USEAPI_TOKEN=...           # useapi.net
 ```
 
-Set one channel's key as an env var (or use the gitignored token-file alternatives
-listed in `models.json`):
+零依赖，Node ≥ 18；`ffprobe` 可选（时长校验）。
 
-```bash
-export ACEDATA_SUNO_API_KEY=...   # from platform.acedata.cloud (legacy name ACEDATA_API_KEY also accepted)
-export USEAPI_TOKEN=...      # from useapi.net, format user:<id>-<string>
-```
-
-## Usage
+## 用法
 
 ```bash
 GEN=~/.agents/skills/music-forge/scripts/gen-music.mjs
 
-# Instrumental BGM (Suno, inspiration mode; sync, ~1-2 min)
-node $GEN --model suno-v6 --prompt "轻快的城市流行，适合咖啡馆背景" --instrumental --out bgm/
-
-# Full song, custom lyrics (Suno custom mode)
+node $GEN --list                                                # 目录：模型×通道×操作×参数×价格
+node $GEN --model suno-v6 --prompt "轻快城市流行" --instrumental --dry-run   # 预检（无需 key）
+node $GEN --model suno-v6 --prompt "轻快城市流行，咖啡馆背景" --instrumental --out bgm/
 node $GEN --model suno-v6 --lyrics-file lyrics.txt --title "歌名" --style "mandopop, 清亮女声" --voice f
-
-# Mureka via your own subscription (2 songs per job, ~45s)
 node $GEN --model mureka-v95 --prompt "lofi hip hop, rainy night" --instrumental
-
-# Re-fetch a useapi job (7-day retention)
-node $GEN --resume <jobid> --provider useapi --model mureka-v95
-
-# Spend report / monthly budget (dual-channel, independent caps)
+node $GEN --resume <task_id> --model suno-v6                    # 零成本重取
 node ~/.agents/skills/music-forge/scripts/budget.mjs --check
-node ~/.agents/skills/music-forge/scripts/budget.mjs --set 10 --set-credits 40
 ```
 
-Every successful generation appends to `scripts/gen-log.jsonl` (global ledger,
-gitignored). Output lands in `./music-output/<timestamp>-<model>/NN-title.mp3`
-plus `meta.json` with the full task payload.
+后期动作：`actions.mjs --op extend|speed|replace-section|sfx|upload|any|api`；分轨 `stems.mjs`；词级时间轴 `timing.mjs`。
+参数细节见 `reference/params.md`；通道差异见 `reference/channels.md`。
 
-## Extending
+## 结构
 
-- **Add a model**: read the channel docs → probe the endpoint with one minimal
-  request → add an entry to `models.json` → one smoke generation. No code changes.
-- **Add a channel**: copy the contract documented in `providers/_interface.mjs`,
-  implement `generate()`, register `auth_env` / `auth_file` in `models.json`.
+```
+music-forge/
+├── SKILL.md
+├── models.json                  # registry v2：channels[ch].ops[op] = endpoint + inputs + params + price
+├── providers/                   # acedata.mjs（异步任务轮询）/ useapi.mjs（job 轮询）
+├── lib/                         # vendored forge-core（sha256 锁；同步用 scripts/sync-core.mjs）
+├── reference/
+│   ├── params.md                # 参数总表（生成物）
+│   ├── channels.md              # 双通道对照与字段名映射
+│   ├── endpoint-schemas.json    # 17 个端点/action 的权威参数清单
+│   └── endpoints.md / prompting.md / lessons.md
+└── scripts/
+    ├── gen-music.mjs / actions.mjs / stems.mjs / timing.mjs / budget.mjs
+    ├── gen-params-doc.mjs       # registry → params.md
+    ├── sync-core.mjs            # vendored core 同步（维护者）
+    └── verify.mjs               # 离线校验矩阵
+```
 
-## License
+## 校验
 
-MIT. Keys, generated audio and spend logs stay on your machine.
+```bash
+node scripts/verify.mjs     # registry↔schema、全模型×操作 dry-run、core 哈希、文档卫生
+node scripts/gen-params-doc.mjs
+```
+
+## 说明
+
+- 积分/额度估算以平台为准；响应含 `cost` 时以实扣记账。
+- 密钥只放环境变量或被 gitignore 的 token 文件；泄露请立即轮换。
+- License: MIT
