@@ -119,3 +119,5 @@ export async function resume({ task_id, apiKey, onLog = () => {}, timeoutMs = 60
   const final = await pollTask({ task_id, apiKey, onLog, timeoutMs });
   return parseTracks(final, onLog);
 }
+
+export function authHint() { return '设置环境变量 ACEDATA_SUNO_API_KEY / ACEDATA_API_KEY，或写入 providers token 文件（已 gitignore）'; }

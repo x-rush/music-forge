@@ -191,7 +191,7 @@ if (resumeTask) {
   const sp = arg("section-prompt") ?? die("replace-section 需要 --section-prompt <新段落描述>");
   const start = Number(arg("start") ?? die("replace-section 需要 --start <秒>"));
   const end = Number(arg("end") ?? die("replace-section 需要 --end <秒>"));
-  body = { action: "replace_section", audio_id: audioId, lyric: fullLyric, prompt: sp, replace_section_start: start, replace_section_end: end, replace_section_result_mode: arg("mode") ?? "full_song", model: REGISTRY.models[REGISTRY.default_model].model, async: true, title };
+  body = { action: "replace_section", audio_id: audioId, lyric: fullLyric, prompt: sp, replace_section_start: start, replace_section_end: end, replace_section_result_mode: arg("mode") ?? "full_song", model: (REGISTRY.models[REGISTRY.default_model].channels.acedata.model_id ?? REGISTRY.models[REGISTRY.default_model].channels.acedata.model), async: true, title };
 } else if (action === "sfx") {
   const sound = arg("sound") ?? die("sfx 需要 --sound <音效描述>");
   body = { action: "sounds", sound, sound_type: arg("type") ?? "one-shot", audio_format: "mp3", async: true, title };

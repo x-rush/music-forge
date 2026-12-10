@@ -1,17 +1,23 @@
 {
-  "$comment": "music-forge model registry. Providers are channels; v1 里每个模型家族各绑定一个渠道（Suno → acedata 中转，Mureka → useapi 挂自有订阅）。参数枚举整理自两边官方文档 2026-10-10；status 标记 docs-verified（文档核对过）或 live-verified（真实出片验证过）。加模型 = 只改这个 JSON。",
+  "$comment": "music-forge registry v2：channels.<provider>.ops.<op> = endpoint + inputs + params(规格) + price。generate 走 gen-music；extend/speed/replace-section/sfx/upload/any/api 走 actions；stems/timing 独立。加模型/参数=改 JSON。",
+  "schema_version": 2,
   "default_provider": "acedata",
   "default_model": "suno-v6",
   "providers": {
     "acedata": {
       "description": "AceDataCloud Suno 兼容中转（同步 REST：提交后连接保持约 1-2 分钟，直接返回成品曲目）",
-      "auth_env": ["ACEDATA_SUNO_API_KEY", "ACEDATA_API_KEY"],
+      "auth_env": [
+        "ACEDATA_SUNO_API_KEY",
+        "ACEDATA_API_KEY"
+      ],
       "auth_file": "providers/token.txt",
       "base_url": "https://api.acedata.cloud",
       "docs": "https://docs.acedata.cloud/zh-Hans/guides/suno/suno_audios",
       "billing": "平台积分计费：generate ≈0.56 credits（普通）/ 1.12（max_mode 增强）；响应内 cost 为折后实扣",
       "risk_note": "第三方中转非 Suno 官方直连，存在平台侧调价/变更风险，key 请自备",
-      "status": "live-verified 2026-10-10（suno-v6 / suno-v6-mini 同步全链出歌；401/403 错误路实测）"
+      "status": "live-verified 2026-10-10（suno-v6 / suno-v6-mini 同步全链出歌；401/403 错误路实测）",
+      "kind": "acedata-suno",
+      "priority": 1
     },
     "useapi": {
       "description": "useapi.net 中转，驱动你自己的 Mureka 订阅账号（提交 + 轮询 jobs；每次生成返回 2 首）",
@@ -21,7 +27,9 @@
       "docs": "https://useapi.net/docs/api-mureka-v1",
       "billing": "消耗你自己的 Mureka 套餐额度（Pro $9/月 ≈500 首；Premier $27/月 ≈2000 首）；useapi 自身订阅 $15/月另计",
       "risk_note": "第三方实验性接口，挂自有账号驱动，存在账号风控风险；job 仅保留 7 天",
-      "status": "docs-verified 2026-10-10；live 待 USEAPI_TOKEN + Mureka 订阅就绪后实测"
+      "status": "docs-verified 2026-10-10；live 待 USEAPI_TOKEN + Mureka 订阅就绪后实测",
+      "kind": "useapi-mureka",
+      "priority": 2
     }
   },
   "models": {
@@ -29,58 +37,2229 @@
       "vendor": "Suno",
       "model": "chirp-v6",
       "best_for": "人声成品歌首选：中英文歌词咬字好、style 标签跟随度最高",
-      "availability": {
+      "channels": {
         "acedata": {
-          "endpoint": "suno/audios",
+          "priority": 1,
           "model_id": "chirp-v6",
-          "params": {
+          "ops": {
+            "generate": {
+              "endpoint": "suno/audios",
+              "action": "generate",
+              "inputs": {
+                "prompt": {
+                  "field": "prompt"
+                },
+                "lyrics": {
+                  "field": "lyric"
+                },
+                "title": {
+                  "field": "title"
+                },
+                "style": {
+                  "field": "style"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              },
+              "constraints": {
+                "custom": "lyrics 存在时置 true",
+                "model": "model_id"
+              }
+            },
+            "extend": {
+              "endpoint": "suno/audios",
+              "action": "extend_song",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "speed": {
+              "endpoint": "suno/audios",
+              "action": "speed_change",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "replace-section": {
+              "endpoint": "suno/audios",
+              "action": "replace_section",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                },
+                "lyrics": {
+                  "field": "lyric"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "sfx": {
+              "endpoint": "suno/audios",
+              "action": "sound_effect",
+              "inputs": {
+                "prompt": {
+                  "field": "prompt"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "stems": {
+              "endpoint": "suno/audios",
+              "action": "extract_stem",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "upload": {
+              "endpoint": "suno/upload",
+              "inputs": {
+                "audio": {
+                  "field": "audio_url"
+                }
+              },
+              "params": {
+                "audio_url": {
+                  "type": "string",
+                  "desc": "公开可访问音频地址，必填",
+                  "required": true
+                },
+                "mode": {
+                  "enum": [
+                    "standard",
+                    "enhanced"
+                  ],
+                  "desc": "[live] enhanced 异步深度分析（返回词/风格标签），1.87 credits；standard 同步 0.06"
+                },
+                "name": {
+                  "type": "string",
+                  "desc": "enhanced 必填（1-100 字符）"
+                }
+              }
+            },
+            "any": {
+              "endpoint": "suno/audios",
+              "note": "21 个 action 全参数透传（逐键 schema 守门）",
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "model": {
+                  "desc": "chirp-v6 / chirp-v6-wild / chirp-v6-mini / chirp-v5-5 / chirp-v5 / chirp-v4-5-plus / chirp-v4-5 / chirp-v4 / chirp-v3-5；remaster 仅 v4.5+/v5"
+                },
+                "prompt": {
+                  "type": "string",
+                  "desc": "灵感描述 ≤500 字符；generate 灵感模式必填"
+                },
+                "custom": {
+                  "type": "boolean",
+                  "desc": "自定义模式开关，默认 false"
+                },
+                "lyric": {
+                  "type": "string",
+                  "desc": "歌词 ≤5000（v4.5+）/ ≤3000（v4-）；custom=true 必带"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "title": {
+                  "type": "string",
+                  "desc": "≤100（v4.5+）/ ≤80（旧）"
+                },
+                "style": {
+                  "type": "string",
+                  "desc": "风格标签 ≤1000（v4.5+）/ ≤200（旧）"
+                },
+                "instrumental": {
+                  "type": "boolean"
+                },
+                "negative_tags": {
+                  "type": "string",
+                  "desc": "反向风格标签（custom 模式）"
+                },
+                "vocal_gender": {
+                  "enum": [
+                    "f",
+                    "m"
+                  ],
+                  "desc": "人声性别（v4.5+，偏好项）"
+                },
+                "duration": {
+                  "type": "number",
+                  "desc": "10-360 整数，倾向值非硬约束"
+                },
+                "weirdness": {
+                  "type": "number",
+                  "desc": "0-1，越大越实验性"
+                },
+                "style_influence": {
+                  "type": "number",
+                  "desc": "0-1，越大越贴风格标签"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "variety": {
+                  "enum": [
+                    "off",
+                    "normal",
+                    "high",
+                    "extra",
+                    "max"
+                  ],
+                  "desc": "多样性档；仅 generate 与 add_stem 接受，其他 action 返回 400"
+                },
+                "max_mode": {
+                  "type": "boolean",
+                  "desc": "增强档（generate 需 custom=true；add_stem 可直接用），计费 1.12 credits"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "api": {
+              "endpoint": "suno/*",
+              "note": "15 个 /suno 端点全量透传",
+              "params": {},
+              "passthrough": true
+            },
+            "timing": {
+              "endpoint": "suno/timing",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                },
+                "lyrics": {
+                  "field": "lyric"
+                }
+              },
+              "params": {
+                "audio_id": {
+                  "type": "string",
+                  "desc": "必填",
+                  "required": true
+                }
+              },
+              "price": {
+                "kind": "free",
+                "note": "免费"
+              }
+            }
+          },
+          "price": {
+            "kind": "per_song_credits",
+            "note": "平台积分计费：generate 0.56 credits / max_mode 1.12；响应含 cost 时以实扣为准",
+            "tiers": [
+              {
+                "criteria": {
+                  "max_mode": "false"
+                },
+                "credits": 0.56
+              },
+              {
+                "criteria": {
+                  "max_mode": "true"
+                },
+                "credits": 1.12
+              }
+            ]
+          },
+          "limits": {
             "lyric_max_chars": 5000,
             "title_max_chars": 100,
             "style_max_chars": 1000,
-            "instrumental": "bool",
-            "negative_tags": "string，逗号分隔的反向风格标签",
-            "vocal_gender": ["f", "m"],
-            "duration_seconds": [10, 360],
-            "weirdness": "0-1",
-            "style_influence": "0-1",
-            "variety": ["off", "normal", "high", "extra", "max"]
+            "duration_seconds": [
+              10,
+              360
+            ]
           },
-          "price_credits": { "generate": 0.56, "generate_max_mode": 1.12 },
           "notes": "duration 是倾向值不是硬上限；每次任务通常回 2 个候选"
         }
+      },
+      "pick": {
+        "default": "acedata"
       }
     },
     "suno-v6-mini": {
       "vendor": "Suno",
       "model": "chirp-v6-mini",
       "best_for": "v6 轻量档：草稿与快速迭代；官方推荐正式成品优先 suno-v6（2026.09.09 与 v6 同批上线）",
-      "availability": {
+      "channels": {
         "acedata": {
-          "endpoint": "suno/audios",
+          "priority": 1,
           "model_id": "chirp-v6-mini",
-          "params": {
+          "ops": {
+            "generate": {
+              "endpoint": "suno/audios",
+              "action": "generate",
+              "inputs": {
+                "prompt": {
+                  "field": "prompt"
+                },
+                "lyrics": {
+                  "field": "lyric"
+                },
+                "title": {
+                  "field": "title"
+                },
+                "style": {
+                  "field": "style"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              },
+              "constraints": {
+                "custom": "lyrics 存在时置 true",
+                "model": "model_id"
+              }
+            },
+            "extend": {
+              "endpoint": "suno/audios",
+              "action": "extend_song",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "speed": {
+              "endpoint": "suno/audios",
+              "action": "speed_change",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "replace-section": {
+              "endpoint": "suno/audios",
+              "action": "replace_section",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                },
+                "lyrics": {
+                  "field": "lyric"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "sfx": {
+              "endpoint": "suno/audios",
+              "action": "sound_effect",
+              "inputs": {
+                "prompt": {
+                  "field": "prompt"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "stems": {
+              "endpoint": "suno/audios",
+              "action": "extract_stem",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                }
+              },
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "upload": {
+              "endpoint": "suno/upload",
+              "inputs": {
+                "audio": {
+                  "field": "audio_url"
+                }
+              },
+              "params": {
+                "audio_url": {
+                  "type": "string",
+                  "desc": "公开可访问音频地址，必填",
+                  "required": true
+                },
+                "mode": {
+                  "enum": [
+                    "standard",
+                    "enhanced"
+                  ],
+                  "desc": "[live] enhanced 异步深度分析（返回词/风格标签），1.87 credits；standard 同步 0.06"
+                },
+                "name": {
+                  "type": "string",
+                  "desc": "enhanced 必填（1-100 字符）"
+                }
+              }
+            },
+            "any": {
+              "endpoint": "suno/audios",
+              "note": "21 个 action 全参数透传（逐键 schema 守门）",
+              "params": {
+                "action": {
+                  "desc": "action 名，枚举见 actions 映射"
+                },
+                "model": {
+                  "desc": "chirp-v6 / chirp-v6-wild / chirp-v6-mini / chirp-v5-5 / chirp-v5 / chirp-v4-5-plus / chirp-v4-5 / chirp-v4 / chirp-v3-5；remaster 仅 v4.5+/v5"
+                },
+                "prompt": {
+                  "type": "string",
+                  "desc": "灵感描述 ≤500 字符；generate 灵感模式必填"
+                },
+                "custom": {
+                  "type": "boolean",
+                  "desc": "自定义模式开关，默认 false"
+                },
+                "lyric": {
+                  "type": "string",
+                  "desc": "歌词 ≤5000（v4.5+）/ ≤3000（v4-）；custom=true 必带"
+                },
+                "lyric_prompt": {
+                  "type": "string",
+                  "desc": "当且仅当 custom=true 且未传 lyric 时生效"
+                },
+                "title": {
+                  "type": "string",
+                  "desc": "≤100（v4.5+）/ ≤80（旧）"
+                },
+                "style": {
+                  "type": "string",
+                  "desc": "风格标签 ≤1000（v4.5+）/ ≤200（旧）"
+                },
+                "instrumental": {
+                  "type": "boolean"
+                },
+                "negative_tags": {
+                  "type": "string",
+                  "desc": "反向风格标签（custom 模式）"
+                },
+                "vocal_gender": {
+                  "enum": [
+                    "f",
+                    "m"
+                  ],
+                  "desc": "人声性别（v4.5+，偏好项）"
+                },
+                "duration": {
+                  "type": "number",
+                  "desc": "10-360 整数，倾向值非硬约束"
+                },
+                "weirdness": {
+                  "type": "number",
+                  "desc": "0-1，越大越实验性"
+                },
+                "style_influence": {
+                  "type": "number",
+                  "desc": "0-1，越大越贴风格标签"
+                },
+                "audio_weight": {
+                  "type": "number",
+                  "desc": "0-1 音频权重（0 为有效值）"
+                },
+                "variety": {
+                  "enum": [
+                    "off",
+                    "normal",
+                    "high",
+                    "extra",
+                    "max"
+                  ],
+                  "desc": "多样性档；仅 generate 与 add_stem 接受，其他 action 返回 400"
+                },
+                "max_mode": {
+                  "type": "boolean",
+                  "desc": "增强档（generate 需 custom=true；add_stem 可直接用），计费 1.12 credits"
+                },
+                "audio_id": {
+                  "type": "string",
+                  "desc": "源歌曲 ID（大部分 action 必填）"
+                },
+                "continue_at": {
+                  "type": "number",
+                  "desc": ">0 秒；extend/upload_extend 必填"
+                },
+                "persona_id": {
+                  "type": "string",
+                  "desc": "歌手风格 ID（artist_consistency(_vox) 必填；generate/cover 可带）"
+                },
+                "mashup_audio_ids": {
+                  "type": "array",
+                  "desc": "两个歌曲 ID；mashup 必填"
+                },
+                "replace_section_start": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_end": {
+                  "type": "number",
+                  "desc": "replace_section 必填"
+                },
+                "replace_section_result_mode": {
+                  "enum": [
+                    "full_song",
+                    "candidates"
+                  ],
+                  "desc": "默认 full_song（返回拼接完整曲）；candidates 返回未拼候选需再 concat"
+                },
+                "underpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "underpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "overpainting_start": {
+                  "type": "number",
+                  "desc": "默认 0"
+                },
+                "overpainting_end": {
+                  "type": "number",
+                  "desc": "必须小于歌曲总时长"
+                },
+                "samples_start": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "samples_end": {
+                  "type": "number",
+                  "desc": "samples 必填"
+                },
+                "stem_type": {
+                  "type": "string",
+                  "desc": "add_stem/extract_stem 必填（如 bass/drums/vocals）"
+                },
+                "audio_format": {
+                  "enum": [
+                    "mp3"
+                  ],
+                  "desc": "extract_stem/sounds 当前仅支持 mp3"
+                },
+                "speed_multiplier": {
+                  "type": "number",
+                  "desc": "0.25-4；adjust_speed 必填"
+                },
+                "keep_pitch": {
+                  "type": "boolean",
+                  "desc": "adjust_speed 变速不变调"
+                },
+                "sound": {
+                  "type": "string",
+                  "desc": "音效描述；sounds 必填"
+                },
+                "sound_type": {
+                  "enum": [
+                    "one-shot",
+                    "loop"
+                  ],
+                  "desc": "sounds 必填"
+                },
+                "bpm": {
+                  "type": "number",
+                  "desc": "sounds 可选"
+                },
+                "key": {
+                  "type": "string",
+                  "desc": "sounds 可选"
+                },
+                "audio_urls": {
+                  "type": "array",
+                  "desc": "1-4 个公开可访问 URL；inspo 必填（版权曲库匹配可能被拒）"
+                },
+                "variation_category": {
+                  "enum": [
+                    "high",
+                    "normal",
+                    "subtle"
+                  ],
+                  "desc": "remaster 变化幅度（v5+）"
+                },
+                "callback_url": {
+                  "type": "string",
+                  "desc": "回调地址（与 async 轮询二选一）"
+                },
+                "async": {
+                  "type": "boolean",
+                  "desc": "true 立即返回 task_id 走 /suno/tasks 轮询"
+                }
+              }
+            },
+            "api": {
+              "endpoint": "suno/*",
+              "note": "15 个 /suno 端点全量透传",
+              "params": {},
+              "passthrough": true
+            },
+            "timing": {
+              "endpoint": "suno/timing",
+              "inputs": {
+                "audio": {
+                  "field": "audio_id"
+                },
+                "lyrics": {
+                  "field": "lyric"
+                }
+              },
+              "params": {
+                "audio_id": {
+                  "type": "string",
+                  "desc": "必填",
+                  "required": true
+                }
+              },
+              "price": {
+                "kind": "free",
+                "note": "免费"
+              }
+            }
+          },
+          "price": {
+            "kind": "per_song_credits",
+            "note": "平台积分计费：generate 0.56 credits / max_mode 1.12；响应含 cost 时以实扣为准",
+            "tiers": [
+              {
+                "criteria": {
+                  "max_mode": "false"
+                },
+                "credits": 0.56
+              },
+              {
+                "criteria": {
+                  "max_mode": "true"
+                },
+                "credits": 1.12
+              }
+            ]
+          },
+          "limits": {
             "lyric_max_chars": 5000,
             "title_max_chars": 100,
             "style_max_chars": 1000,
-            "instrumental": "bool",
-            "negative_tags": "string，逗号分隔的反向风格标签",
-            "vocal_gender": ["f", "m"],
-            "duration_seconds": [10, 360],
-            "weirdness": "0-1",
-            "style_influence": "0-1",
-            "variety": ["off", "normal", "high", "extra", "max"]
+            "duration_seconds": [
+              10,
+              360
+            ]
           },
-          "price_credits": { "generate": 0.56, "generate_max_mode": 1.12 },
           "notes": "计费按 action 与模型无关（generate 0.56 / max_mode 1.12）；官方文档未说明 v6-mini 与 v6 的质量/速度/限制差异（v6 行各限制列为空），按 v6 同参数面接入，实测后回填差异"
         }
+      },
+      "pick": {
+        "default": "acedata"
       }
     },
     "mureka-v95": {
       "vendor": "Mureka",
       "model": "V9.5",
       "best_for": "走自有订阅控成本的全功能歌曲生成；同家族支持语音克隆（speech 接口，视频配音备用）",
-      "availability": {
+      "channels": {
         "useapi": {
+          "priority": 2,
           "endpoint": "music/create",
           "instrumental_endpoint": "music/create-instrumental",
           "model_id": "V9.5",
@@ -90,17 +2269,41 @@
             "title": "string",
             "async": "固定 true，提交后轮询 jobs/{jobid}"
           },
-          "price": { "per_song_usd_est": 0.018, "unit": "Mureka 套餐额度（一次生成 2 首记 2）" },
-          "notes": "平均约 45 秒；每账号并发上限 10；job 保留 7 天"
+          "price": {
+            "per_song_usd_est": 0.018,
+            "unit": "Mureka 套餐额度（一次生成 2 首记 2）"
+          },
+          "notes": "平均约 45 秒；每账号并发上限 10；job 保留 7 天",
+          "ops": {
+            "generate": {
+              "endpoint": "/v1/mureka/music/create",
+              "inputs": {
+                "prompt": {
+                  "field": "prompt"
+                },
+                "lyrics": {
+                  "field": "lyrics"
+                },
+                "title": {
+                  "field": "title"
+                }
+              },
+              "params": {}
+            }
+          }
         }
+      },
+      "pick": {
+        "default": "useapi"
       }
     },
     "mureka-o2": {
       "vendor": "Mureka",
       "model": "O2",
       "best_for": "Mureka 旗舰档：复杂编曲与人声表现优先于成本",
-      "availability": {
+      "channels": {
         "useapi": {
+          "priority": 2,
           "endpoint": "music/create",
           "instrumental_endpoint": "music/create-instrumental",
           "model_id": "O2",
@@ -110,9 +2313,32 @@
             "title": "string",
             "async": true
           },
-          "price": { "per_song_usd_est": 0.018, "unit": "Mureka 套餐额度（一次生成 2 首记 2）" },
-          "notes": "O2 档位在部分套餐中的额度消耗可能高于 V9.5，以 Mureka 后台实扣为准"
+          "price": {
+            "per_song_usd_est": 0.018,
+            "unit": "Mureka 套餐额度（一次生成 2 首记 2）"
+          },
+          "notes": "O2 档位在部分套餐中的额度消耗可能高于 V9.5，以 Mureka 后台实扣为准",
+          "ops": {
+            "generate": {
+              "endpoint": "/v1/mureka/music/create",
+              "inputs": {
+                "prompt": {
+                  "field": "prompt"
+                },
+                "lyrics": {
+                  "field": "lyrics"
+                },
+                "title": {
+                  "field": "title"
+                }
+              },
+              "params": {}
+            }
+          }
         }
+      },
+      "pick": {
+        "default": "useapi"
       }
     }
   }

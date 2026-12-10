@@ -130,3 +130,9 @@ generate · extend · upload_extend · cover · upload_cover · concat · replac
 - `POST /suno/mp4`，body `{ audio_id }`（同 /suno/audios 鉴权）
 - 同步返回 `{ success, task_id, data: { video_url } }`——data.video_url 即官方 MP4 直链
 - ⚠️ [live 2026-10-11] 实测被 500 "The current account has been offline or blocked" 拒绝——generate/stems/timing 同 key 均正常，推测 mp4 端点有独立权限/服务状态限制。后续重试
+
+## registry v2 说明（2026-12-10）
+
+- 参数规格的唯一事实源：`models.json` 的 `channels.<provider>.ops.<op>.params`；本文与 `reference/endpoint-schemas.json` 是接口面参考。
+- CLI 预检：`node scripts/gen-music.mjs --model <alias> --prompt <p> --dry-run`（无需 key）；`--list` 输出机器可读目录。
+- 校验：`node scripts/verify.mjs`（registry↔schema、dry-run 矩阵、core 哈希、文档卫生）。
