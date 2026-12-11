@@ -29,7 +29,9 @@
       "risk_note": "第三方实验性接口，挂自有账号驱动，存在账号风控风险；job 仅保留 7 天",
       "status": "docs-verified 2026-10-10；live 待 USEAPI_TOKEN + Mureka 订阅就绪后实测",
       "kind": "useapi-mureka",
-      "priority": 2
+      "priority": 2,
+      "optional": true,
+      "optional_note": "Mureka 自有订阅渠道：未配置时 mureka-* 模型不可用，不影响 suno 系列；--check 只提示不判失败"
     }
   },
   "models": {

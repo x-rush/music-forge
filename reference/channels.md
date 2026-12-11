@@ -38,3 +38,13 @@
 - 已有 **Mureka 订阅**、想摊薄成本 → useapi（注意一次扣 2 首额度）。
 - 草稿期用 `suno-v6-mini` + 不传 `max_mode`；成品再上 `suno-v6` + `max_mode`。
 - 改局部歌词用 `actions --op replace-section`，比整首重生成省 credits。
+
+## 生成前体检（`--check`，零成本）
+
+```bash
+node scripts/gen-music.mjs --check
+```
+
+- acedata：`POST /suno/tasks`（假 id）→ **200 = key 有效 / 401 = 无效**（不会创建任务、不计费）
+- useapi：无公开只读端点，只确认密钥存在（`optional: true`，未配置时只提示，不判失败）
+- 必选渠道不可用 → **exit 2**（可直接阻断批量）

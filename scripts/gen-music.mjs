@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { execFileSync } from "node:child_process";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -66,6 +67,13 @@ if (hasFlag("list")) {
   process.exit(0);
 }
 
+
+// ---------- 体检（零成本：只读探测，不提交任务） ----------
+if (hasFlag("check")) {
+  const result = await probeChannels();
+  process.exit(result);
+}
+
 const alias = arg("model");
 const modelDef = REGISTRY.models[alias];
 if (!modelDef) die(`未知模型别名 "${alias}"，可选：${Object.keys(REGISTRY.models).join(", ")}`);
@@ -102,6 +110,8 @@ const negativeTags = arg("negative-tags");
   }
 const resumeJob = arg("resume");
 const dryRun = hasFlag("dry-run");
+
+
 if (!resumeJob && !prompt && !lyrics) die("缺 --prompt 或 --lyrics / --lyrics-file（总得告诉它写什么歌）");
 
 // ---------- 鉴权（env 优先，退 gitignored token 文件；绝不写入任何文件/日志） ----------
@@ -114,6 +124,59 @@ if (!apiKey && providerDef.auth_file) {
 if (!apiKey && !dryRun) {
   const hint = `设环境变量 ${authEnvNames.join(" 或 ")}` + (providerDef.auth_file ? `，或写入 ${providerDef.auth_file}（已 gitignore）` : "");
   die(`缺少鉴权：${hint}`);
+}
+
+// 体检：acedata 用 POST /suno/tasks（假 id）→ 200=key 有效 / 401=无效；useapi 无只读端点 → 仅检查密钥存在
+function channelKeyPaths(ch) {
+  const def = REGISTRY.providers[ch] ?? {};
+  const paths = [];
+  if (def.auth_file) paths.push(join(SKILL, def.auth_file));
+  paths.push(join(homedir(), ".dsh", "keys", ch));
+  return paths;
+}
+function channelAuthText(ch) {
+  const def = REGISTRY.providers[ch] ?? {};
+  const names = Array.isArray(def.auth_env) ? def.auth_env : [def.auth_env].filter(Boolean);
+  return names.join(" / ") || "未知变量";
+}
+async function probeChannels() {
+  // 必选渠道 = 至少一个模型的 pick.default；其余（如 useapi/Mureka 自有订阅）为可选，缺 key 只提示
+  const required = new Set(Object.values(REGISTRY.models ?? {})
+    .map((m) => m.pick?.default)
+    .filter((ch) => ch && !(REGISTRY.providers?.[ch] ?? {}).optional));
+  const channels = Object.keys(REGISTRY.providers ?? {});
+  console.log("🔍 渠道体检（零成本：不提交任何生成任务）");
+  let bad = 0, optionalMissing = 0;
+  for (const ch of channels) {
+    const def = REGISTRY.providers[ch] ?? {};
+    const names = Array.isArray(def.auth_env) ? def.auth_env : [def.auth_env].filter(Boolean);
+    let key = null, src = "none";
+    for (const n of names) if (process.env[n]) { key = process.env[n]; src = `env:${n}`; break; }
+    if (!key) for (const f of channelKeyPaths(ch)) {
+      if (existsSync(f)) { const t = readFileSync(f, "utf8").trim().split(/\r?\n/)[0].trim(); if (t) { key = t; src = `file:${f}`; break; } }
+    }
+    if (!key) {
+      if (required.has(ch)) { bad++; console.log(`  ✗ ${ch}: 未找到密钥（${channelAuthText(ch)}；也可放 ~/.dsh/keys/${ch}）`); }
+      else { optionalMissing++; console.log(`  - ${ch}: 未配置（可选渠道，走自有订阅时再配）`); }
+      continue;
+    }
+    if (ch === "acedata") {
+      try {
+        const r = await fetch(`${def.base_url ?? "https://api.acedata.cloud"}/suno/tasks`, {
+          method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ id: "00000000-0000-0000-0000-000000000000", task_id: "00000000-0000-0000-0000-000000000000" }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (r.status === 401 || r.status === 403) { bad++; console.log(`  ✗ acedata: 密钥无效（HTTP ${r.status}）  (${src})`); }
+        else console.log(`  ✓ acedata: key 有效（HTTP ${r.status}，探测未提交任务）  (${src})`);
+      } catch (e) { bad++; console.log(`  ✗ acedata: 探测失败（可能是网络）— ${e.message.slice(0, 100)}  (${src})`); }
+    } else {
+      console.log(`  · ${ch}: 已配置（无只读校验端点，未做网络探测）  (${src})`);
+    }
+  }
+  if (bad) console.log(`\n❌ ${bad} 个必选渠道不可用${optionalMissing ? `（另有 ${optionalMissing} 个可选渠道未配置）` : ""}`);
+  else console.log(`\n✅ 必选渠道密钥就绪${optionalMissing ? `（${optionalMissing} 个可选渠道未配置）` : ""}`);
+  return bad ? 2 : 0;
 }
 
 // ---------- 预算门（超支 exit 2，与 image-forge 同语义） ----------

@@ -37,6 +37,7 @@ GEN=<skill>/scripts/gen-music.mjs
 
 # 0) 预检（不提交、不需要 key）
 node $GEN --model suno-v6 --prompt "轻快的城市流行" --dry-run
+node $GEN --check --model suno-v6                         # 体检：确认渠道密钥可用（零成本，不提交任务）
 
 # 1) 纯音乐 BGM（Suno 灵感模式）
 node $GEN --model suno-v6 --prompt "轻快的城市流行，适合咖啡馆背景" --instrumental --out bgm/
