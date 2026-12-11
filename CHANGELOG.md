@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.1.0 — 2026-12-11
+
+- **真实出歌回归**（acedata `suno-v6`）：2 首 mp3，164s/165s，48kHz，0.56 credits
+- **预算记账修复（重要）**：响应不带 `cost_credits` 时回退 `est_credits`——此前花费被算成 0、月积分预算门失效
+  - 修复前后 `0.00` → `0.56 credits`；`verify.mjs` 增加离线回归用例（拿掉回退立即失败）
+- `FORGE_LOG` / `FORGE_BUDGET` 环境变量覆盖，便于隔离测试
+- **examples/**：BGM / 人声歌 / Mureka / 后期动作配方
+
+
 ## v2.0.0 — 2026-12
 
 **破坏性升级：registry v2。**
