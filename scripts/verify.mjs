@@ -76,6 +76,15 @@ try {
   else good('budget 回退 est_credits');
 } finally { rmSync(tmp, { recursive: true, force: true }); }
 
+// 3c) --check 体检（离线可测：无必选渠道密钥应退出 2）
+const NOKEY_ENV = { PATH: process.env.PATH, HOME: '/nonexistent-home-for-verify' };
+const doctor = spawnSync(process.execPath, ['scripts/gen-music.mjs', '--check'], { cwd: ROOT, encoding: 'utf8', env: NOKEY_ENV });
+if (doctor.status !== 2) bad(`--check 无密钥时应退出 2（实际 ${doctor.status}）`);
+else good('--check 无密钥退出 2');
+if (!/未找到密钥/.test(doctor.stdout + doctor.stderr)) bad('--check 未报缺密钥');
+if (/useapi:\s*密钥无效/.test(doctor.stdout)) bad('--check 把可选渠道 useapi 当成失败');
+good('--check 区分必选/可选渠道');
+
 // 4) 文档卫生：不得出现 .js 脚本引用、旧 availability 说明
 const docs = ['SKILL.md', 'README.md'].map((f) => join(ROOT, f)).filter((f) => existsSync(f));
 const text = docs.map((f) => readFileSync(f, 'utf8')).join('\n');
