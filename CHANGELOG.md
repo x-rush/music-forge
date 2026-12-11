@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1.1 — 2026-12-11
+
+- `--check` 体检（acedata 假 task id 探测；useapi 标 `optional`，缺 key 只提示）
+- 密钥目录回退：`~/.dsh/keys/<channel>`
+- vendored forge-core 对齐（含 probe 助手）
+
 ## v2.1.0 — 2026-12-11
 
 - **真实出歌回归**（acedata `suno-v6`）：2 首 mp3，164s/165s，48kHz，0.56 credits
