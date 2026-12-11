@@ -13,8 +13,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const LOG = join(HERE, "gen-log.jsonl");
-const CONF = join(HERE, "budget.json");
+const LOG = process.env.FORGE_LOG ?? join(HERE, "gen-log.jsonl");
+const CONF = process.env.FORGE_BUDGET ?? join(HERE, "budget.json");
+
+// 实扣优先，缺失时回退到估算（否则响应不带 cost 的调用会被算成 0）
+const creditsOf = (e) => e.cost_credits ?? e.est_credits ?? 0;
 
 function loadEntries() {
   if (!existsSync(LOG)) return [];
@@ -52,7 +55,7 @@ const now = new Date();
 const all = loadEntries();
 const today = all.filter((e) => sameDay(new Date(e.ts), now));
 const month = all.filter((e) => sameMonth(new Date(e.ts), now));
-const credits = (arr) => arr.filter((e) => e.provider === "acedata").reduce((s, e) => s + (e.cost_credits ?? 0), 0);
+const credits = (arr) => arr.filter((e) => e.provider === "acedata").reduce((s, e) => s + creditsOf(e), 0);
 const usdEst = (arr) => arr.filter((e) => e.provider === "useapi").reduce((s, e) => s + (e.est_usd ?? 0), 0);
 const budget = loadBudget();
 
@@ -71,7 +74,7 @@ console.log(`今日    ：${credits(today).toFixed(2)} credits + $${usdEst(today
 console.log(`本月    ：${credits(month).toFixed(2)} credits + $${usdEst(month).toFixed(3)}（${month.length} 单）`);
 console.log(`累计    ：${credits(all).toFixed(2)} credits + $${usdEst(all).toFixed(3)}（${all.length} 单）`);
 const byModel = {};
-for (const e of month) (byModel[`${e.provider}/${e.model}`] ??= { n: 0, cr: 0, usd: 0 }), byModel[`${e.provider}/${e.model}`].n++, byModel[`${e.provider}/${e.model}`].cr += e.cost_credits ?? 0, byModel[`${e.provider}/${e.model}`].usd += e.est_usd ?? 0;
+for (const e of month) (byModel[`${e.provider}/${e.model}`] ??= { n: 0, cr: 0, usd: 0 }), byModel[`${e.provider}/${e.model}`].n++, byModel[`${e.provider}/${e.model}`].cr += creditsOf(e), byModel[`${e.provider}/${e.model}`].usd += e.est_usd ?? 0;
 if (Object.keys(byModel).length) {
   console.log("本月明细：");
   for (const [m, v] of Object.entries(byModel)) console.log(`  ${m.padEnd(16)} ${String(v.n).padStart(3)} 单  ${v.cr ? `${v.cr.toFixed(2)}cr` : ""} ${v.usd ? `$${v.usd.toFixed(3)}` : ""}`);

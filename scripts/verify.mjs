@@ -63,6 +63,19 @@ for (const [alias, m] of Object.entries(REG.models)) {
   }
 }
 
+// 3b) 预算汇总：响应不带实扣(cost_credits=null)时，必须回退到 est_credits（否则月预算门失效）
+import { mkdtempSync, writeFileSync as wf, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+const tmp = mkdtempSync(join(tmpdir(), 'music-forge-verify-'));
+try {
+  const log = join(tmp, 'gen-log.jsonl');
+  wf(log, JSON.stringify({ ts: new Date().toISOString(), skill: 'music-forge', provider: 'acedata', model: 'suno-v6', tracks: 2, cost_credits: null, est_credits: 0.56, est_usd: null }) + '\n');
+  const r = spawnSync(process.execPath, ['scripts/budget.mjs', '--check'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, FORGE_LOG: log } });
+  const out = (r.stdout || '') + (r.stderr || '');
+  if (!/0\.56/.test(out)) bad(`budget --check 未把 est_credits 计入（输出：${out.trim().slice(0, 120)}）`);
+  else good('budget 回退 est_credits');
+} finally { rmSync(tmp, { recursive: true, force: true }); }
+
 // 4) 文档卫生：不得出现 .js 脚本引用、旧 availability 说明
 const docs = ['SKILL.md', 'README.md'].map((f) => join(ROOT, f)).filter((f) => existsSync(f));
 const text = docs.map((f) => readFileSync(f, 'utf8')).join('\n');
