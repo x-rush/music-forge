@@ -26,6 +26,12 @@
 | 增强档 | `max_mode`（0.56→1.12 credits） | 无 |
 | 模型 | `model`（chirp-v6 等） | `model`（V9.5 等） |
 
+## 计费记账口径（2026-12-11 实测修正）
+
+- acedata 响应**经常不带** `cost.amount` → 账本写 `cost_credits: null` + `est_credits`（按 registry 价格档）。
+- `budget.mjs` 与 `gen-music` 的预算门必须用 `cost_credits ?? est_credits ?? 0` 汇总；**只看 cost_credits 会把花费算成 0**，月预算门失效（已修复并有离线回归用例）。
+- 需要更精确时以 platform.acedata.cloud 后台为准。
+
 ## 选择建议
 
 - 需要**精确风格/多候选/人声性别/时长控制** → acedata。

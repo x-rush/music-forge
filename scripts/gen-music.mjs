@@ -16,8 +16,8 @@ import { execFileSync } from "node:child_process";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = dirname(HERE);
 const REGISTRY = JSON.parse(readFileSync(join(SKILL, "models.json"), "utf8"));
-const LOG = join(HERE, "gen-log.jsonl");
-const BUDGET = join(HERE, "budget.json");
+const LOG = process.env.FORGE_LOG ?? join(HERE, "gen-log.jsonl");
+const BUDGET = process.env.FORGE_BUDGET ?? join(HERE, "budget.json");
 
 const die = (msg, code = 2) => { console.error(`❌ ${msg}`); process.exit(code); };
 const arg = (name) => {
@@ -128,7 +128,7 @@ function budgetCheck() {
   if (conf.monthly_usd && month.filter((e) => e.provider === "useapi").reduce((s, e) => s + (e.est_usd ?? 0), 0) >= conf.monthly_usd) {
     console.error("⛔ useapi 通道本月估算花费已达月预算上限——继续生成须用户明示同意"); process.exit(2);
   }
-  if (conf.monthly_credits && month.filter((e) => e.provider === "acedata").reduce((s, e) => s + (e.cost_credits ?? 0), 0) >= conf.monthly_credits) {
+  if (conf.monthly_credits && month.filter((e) => e.provider === "acedata").reduce((s, e) => s + (e.cost_credits ?? e.est_credits ?? 0), 0) >= conf.monthly_credits) {
     console.error("⛔ acedata 通道本月积分消耗已达上限——继续生成须用户明示同意"); process.exit(2);
   }
 }
