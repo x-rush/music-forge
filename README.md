@@ -1,5 +1,31 @@
 # music-forge
 
+**Multi-channel AI music generation for coding agents** — full songs with vocals, instrumental BGM, custom lyrics (zh/en). Two channels: **Suno via AceDataCloud** (platform credits) and **Mureka via useapi.net** (your own subscription). Models, operations, parameters and prices live in `models.json` (registry v2): **a new model or parameter is a JSON edit, not a code change**.
+
+[![check](https://github.com/x-rush/music-forge/actions/workflows/check.yml/badge.svg)](https://github.com/x-rush/music-forge/actions/workflows/check.yml) [![license](https://img.shields.io/badge/license-MIT-5DEFFF)](LICENSE)
+
+```bash
+git clone https://github.com/x-rush/music-forge ~/.agents/skills/music-forge
+export ACEDATA_SUNO_API_KEY=...   # Suno relay (platform.acedata.cloud)
+export USEAPI_TOKEN=...           # optional: your own Mureka plan
+
+node scripts/gen-music.mjs --check                                  # zero-cost credential probe
+node scripts/gen-music.mjs --model suno-v6 --prompt "lofi, rainy night" --instrumental --dry-run
+node scripts/gen-music.mjs --model suno-v6 --prompt "warm city pop for a cafe" --instrumental --out bgm/
+node scripts/gen-music.mjs --model suno-v6 --lyrics-file lyrics.txt --style "mandopop, clear female vocal" --voice f
+node scripts/gen-music.mjs --resume <task_id> --model suno-v6      # re-fetch, no re-charge
+node scripts/stems.mjs --audio-id <id>                             # vocals + instrumental split
+node scripts/timing.mjs --audio-id <id> --lyric-file lyrics.txt    # word-level timeline / LRC (free)
+```
+
+Measured: `suno-v6` instrumental run → 2 tracks (164s / 165s, 48kHz stereo), 38s wall clock, **0.56 credits**. The first real run also exposed a budgeting defect — when the provider returns no `cost`, spend was counted as 0.00 and the monthly credit gate was inert — fixed and covered by an offline regression test ([PR #4](https://github.com/x-rush/music-forge/pull/4)).
+
+Why it exists: music APIs bill per credit/subscription and return *two* candidates per request, so an agent needs to treat a request as (submit → poll → deliver 2 candidates → cost) rather than a single call. This engine adds post-actions that are cheaper than regenerating (extend, speed with pitch preservation, section replacement, SFX), plus stems and word-level timing for music-video work.
+
+By [@xrushai](https://x.com/xrushai) · [x-rush.ai](https://x-rush.ai) · 中文文档见下方
+
+---
+
 多通道 AI 音乐生成引擎（AI coding agent 用）：完整人声歌曲、纯音乐 BGM、自定义歌词（中英文）。
 与 [image-forge](https://github.com/x-rush/image-forge) / [video-forge](https://github.com/x-rush/video-forge) 同族，共享 [forge-core](https://github.com/x-rush/forge-core)；模型/操作/参数/价格在 `models.json`（registry v2）——**加模型或参数是改 JSON，不改代码**。
 
