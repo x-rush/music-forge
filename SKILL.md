@@ -1,6 +1,6 @@
 ---
 name: music-forge
-description: Generate music from any coding agent: full songs with vocals or instrumental BGM via Suno (AceDataCloud) and Mureka (useapi), with post-actions, stems and word-level timing. 多通道 AI 音乐生成引擎（Suno via AceDataCloud + Mureka via useapi.net）——完整人声歌曲、纯音乐 BGM、自定义歌词（中英文皆可）。当用户要求生成或创作音乐、歌曲、背景音乐、BGM、主题曲、片尾曲、jingle，或提到 音乐、配乐、背景音乐、写歌、生成歌曲、主题曲、片尾曲、歌词、伴奏、纯音乐、suno、mureka 时使用——即使没有说"生成"。需要 ACEDATA_SUNO_API_KEY 或 USEAPI_TOKEN；零依赖，Node ≥ 18。模型/操作/参数/价格统一在 models.json（registry v2）。
+description: "Generate music from any coding agent: full songs with vocals or instrumental BGM via Suno (AceDataCloud) and Mureka (useapi), with post-actions, stems and word-level timing. 多通道 AI 音乐生成引擎（Suno via AceDataCloud + Mureka via useapi.net）——完整人声歌曲、纯音乐 BGM、自定义歌词（中英文皆可）。当用户要求生成或创作音乐、歌曲、背景音乐、BGM、主题曲、片尾曲、jingle，或提到 音乐、配乐、背景音乐、写歌、生成歌曲、主题曲、片尾曲、歌词、伴奏、纯音乐、suno、mureka 时使用——即使没有说\"生成\"。需要 ACEDATA_SUNO_API_KEY 或 USEAPI_TOKEN；零依赖，Node ≥ 18。模型/操作/参数/价格统一在 models.json（registry v2）。"
 ---
 
 # music-forge — 多通道音乐生成引擎
