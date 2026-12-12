@@ -88,7 +88,11 @@ good('--check 区分必选/可选渠道');
 // 4) 文档卫生：不得出现 .js 脚本引用、旧 availability 说明
 const docs = ['SKILL.md', 'README.md'].map((f) => join(ROOT, f)).filter((f) => existsSync(f));
 const text = docs.map((f) => readFileSync(f, 'utf8')).join('\n');
-for (const s of ['gen-music.js', 'actions.js', 'stems.js', 'timing.js', 'budget.js']) if (text.includes(s)) bad(`文档含过期脚本名 ${s}`);
+// 用词边界匹配：避免把 "budget.json" 误判成过期的 "budget.js"
+for (const s of ['gen-music.js', 'actions.js', 'stems.js', 'timing.js', 'budget.js']) {
+  const re = new RegExp('(?<![\\w.])' + s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])');
+  if (re.test(text)) bad(`文档含过期脚本名 ${s}`); else good(`文档无过期脚本名 ${s}`);
+}
 if (/availability/.test(text)) bad('文档仍引用 v1 的 availability 结构');
 good('文档卫生');
 
