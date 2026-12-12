@@ -29,6 +29,20 @@ By [@xrushai](https://x.com/xrushai) · [x-rush.ai](https://x-rush.ai) · 中文
 多通道 AI 音乐生成引擎（AI coding agent 用）：完整人声歌曲、纯音乐 BGM、自定义歌词（中英文）。
 与 [image-forge](https://github.com/x-rush/image-forge) / [video-forge](https://github.com/x-rush/video-forge) 同族，共享 [forge-core](https://github.com/x-rush/forge-core)；模型/操作/参数/价格在 `models.json`（registry v2）——**加模型或参数是改 JSON，不改代码**。
 
+## Install (Agent Skills channel)
+
+```bash
+npx skills add x-rush/music-forge -y        # installs into .agents/skills/ for Claude Code, Codex, Cursor, Copilot, Gemini CLI, Cline, …
+```
+
+Verify the CLI is installed and find the entry points before spending anything:
+
+```bash
+node .agents/skills/music-forge/scripts/verify.mjs   # offline, no API keys
+node .agents/skills/music-forge/scripts/gen-music.mjs --check    # zero-cost credential probe
+```
+
+
 ## 通道与模型
 
 | 通道 | 模型 | 鉴权 | 计费 | 状态 |
@@ -95,6 +109,19 @@ music-forge/
 node scripts/verify.mjs     # registry↔schema、全模型×操作 dry-run、core 哈希、文档卫生
 node scripts/gen-params-doc.mjs
 ```
+
+## Security and trust
+
+Skills run with the permissions of your agent, so here is exactly what this skill does and does not do:
+
+- **Network**: only the generation providers (fal, Replicate, and the music/ASR providers), over HTTPS. No analytics, no telemetry, no third-party endpoints.
+- **Files**: writes only to the output directory you pass with `--out`, plus the ledger `scripts/gen-log.jsonl` and budget file `scripts/budget.json`.
+- **Credentials**: read from environment variables, a gitignored token file, or `~/.dsh/keys/<channel>`. They are never logged, never written into artifacts, and never sent anywhere except the provider they belong to.
+- **Money**: every paid call is preceded by an estimate; `--dry-run` and `--check` are free and offline; a monthly budget can hard-block (exit 2).
+- **No shell-out beyond `ffmpeg`/`ffprobe`** for local media work, invoked with argument arrays (never string concatenation).
+
+Audit the code before installing: it is a few hundred lines of plain ESM per script, no dependencies, no build step.
+
 
 ## 说明
 
